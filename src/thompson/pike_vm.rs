@@ -31,7 +31,7 @@ impl Thread {
         if offset >= self.capture_offset + state.result_len {
             return;
         }
-        if reg % 2 == 0 {
+        if reg.is_multiple_of(2) {
             state.cg_arrays[offset].from = value;
         } else {
             state.cg_arrays[offset].to = value;

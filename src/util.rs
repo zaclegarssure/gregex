@@ -222,6 +222,16 @@ impl<'s> Captures<'s> {
 pub struct Char(u32);
 
 impl Char {
+    // UTF-8 ranges and tags for encoding characters
+    // Taken from the standard library (where it is not exported)
+    pub const TAG_CONT: u8 = 0b1000_0000;
+    pub const TAG_TWO_B: u8 = 0b1100_0000;
+    pub const TAG_THREE_B: u8 = 0b1110_0000;
+    pub const TAG_FOUR_B: u8 = 0b1111_0000;
+    pub const MAX_ONE_B: u32 = 0x80;
+    pub const MAX_TWO_B: u32 = 0x800;
+    pub const MAX_THREE_B: u32 = 0x10000;
+
     /// Sentinel value used to delimit the end and the beginning of an input string.
     pub const INPUT_BOUND: Char = Char(u32::MAX);
 
@@ -233,6 +243,23 @@ impl Char {
     /// Returns a range of `Char` matching all valid Unicode code points.
     pub fn all_valid() -> (Char, Char) {
         (char::MIN.into(), char::MAX.into())
+    }
+
+    /// Encodes a `Char` into its utf8 representation.
+    /// If it is the input bound, it returns u32::MAX.
+    pub fn encode(&self) -> u32 {
+        if self == &Self::INPUT_BOUND {
+            return u32::MAX;
+        }
+        let c = char::from_u32(self.0).unwrap();
+        let len = c.len_utf8();
+        let mut buf = [0; 4];
+        c.encode_utf8(&mut buf);
+        let mut result = 0;
+        for &byte in &buf[..len] {
+            result = (result << 8) | byte as u32;
+        }
+        result
     }
 }
 

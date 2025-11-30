@@ -31,6 +31,8 @@ macro_rules! __ {
         ; .alias span_end, rbx
         ; .alias mem, r8
         ; .alias curr_char, r14d
+        ; .alias curr_char_w, r14w
+        ; .alias curr_char_b, r14b
         ; .alias input_pos, rdx
         ; .alias input, r13
         ; .alias input_len, rax
@@ -40,6 +42,7 @@ macro_rules! __ {
         ; .alias prev_char, r12d
         ; .alias reg1, rdi
         ; .alias reg1d, edi
+        ; .alias reg1b, dil
         ; .alias reg2, rcx
         ; .alias reg2d, ecx
         ; .alias input_inc, r15
@@ -454,7 +457,7 @@ impl PikeJIT {
          ; mov prev_char, curr_char
          ; cmp input_len, input_pos
          ; je >input_end
-         ;; self.decode_next_utf_8()
+         ;; self.load_next_utf8()
          ; jmp =>self.step_next_active
          ; input_end:
          // This character is not a valid utf-8 char and therefore it is fine to
@@ -739,9 +742,9 @@ impl PikeJIT {
         );
         for (from, to) in class {
             __!(self.ops,
-                cmp curr_char, (u32::from(*from)).cast_signed()
+                cmp curr_char, (from.encode()).cast_signed()
             ; jb >fail
-            ; cmp curr_char, (u32::from(*to)).cast_signed()
+            ; cmp curr_char, (to.encode()).cast_signed()
             ; ja >next
             ; mov reg1, 0
             ; ret
@@ -765,7 +768,7 @@ impl PikeJIT {
     fn compile_consume<CG: CGImpl>(&mut self, i: usize, c: Char) {
         let next_label = self.instr_labels[i + 1];
         __!(self.ops,
-          cmp curr_char, ((u32::from(c)).cast_signed())
+          cmp curr_char, (c.encode().cast_signed())
         ; jne >fail
         ;; self.push_next(next_label)
         ; jmp =>self.step_next_active
@@ -799,9 +802,9 @@ impl PikeJIT {
         to: Char,
     ) {
         __!(self.ops,
-          cmp curr_char, (u32::from(from)).cast_signed()
+          cmp curr_char, (from.encode()).cast_signed()
         ; jb =>fail_label
-        ; cmp curr_char, (u32::from(to)).cast_signed()
+        ; cmp curr_char, (to.encode()).cast_signed()
         ; ja >next
         ; jmp =>next_label
         ; next:
@@ -902,6 +905,38 @@ impl PikeJIT {
         ; and reg1d, 0b111111
         ; or curr_char, reg1d
         ; mov input_inc, 4
+
+        ; done:
+        )
+    }
+
+    /// Load the next utf8 char into curr_char, but does not decode it
+    fn load_next_utf8(&mut self) {
+        __!(self.ops,
+          movzx curr_char, BYTE [input + input_pos]      // Load first byte
+        ; test curr_char_b, curr_char_b
+        ; mov input_inc, 1
+        // ASCII case
+        ; jns >done
+
+        ; inc input_inc
+        ; mov reg1d, curr_char
+        ; shl curr_char, 8
+        ; mov curr_char_b, BYTE [input + input_pos + 1]
+        ; cmp reg1d, 0xE0
+        // Two byte case
+        ; jb >done
+
+        ; inc input_inc
+        ; shl curr_char, 8
+        ; mov curr_char_b, BYTE [input + input_pos + 2]
+        ; cmp reg1d, 0xF0
+        // Three byte case
+        ; jb >done
+
+        ; inc input_inc
+        ; shl curr_char, 8
+        ; mov curr_char_b, BYTE [input + input_pos + 3]
 
         ; done:
         )

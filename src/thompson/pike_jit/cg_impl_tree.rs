@@ -47,7 +47,7 @@ extern "sysv64" fn write_results(
             if reg < reg_count {
                 let span = spans.add(span_idx);
                 if (*span).from == usize::MAX {
-                    if reg % 2 == 0 {
+                    if reg.is_multiple_of(2) {
                         (*span).from = pos;
                     } else {
                         (*span).to = pos;
